@@ -37,12 +37,45 @@ footer{padding:0 20px 24px;color:#9ca3af;font-size:13px}
 <script>
 const $=id=>document.getElementById(id);
 const rows=a=>{if(Array.isArray(a))return a;const d=a?.data??a?.items??a?.results??a?.signals??a?.events??[];return Array.isArray(d)?d:(d?.items||d?.results||d?.signals||d?.events||[]);};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// API fields may be plain strings or nested objects ({name}/{symbol}/{direction}); never print [object Object].
+function label(v){
+ if(v==null)return '';
+ if(typeof v==='string'||typeof v==='number')return String(v);
+ if(typeof v==='object')return label(v.name??v.symbol??v.ticker??v.label??v.title??v.direction??'');
+ return '';
+}
+function assetName(x){
+ const named=label(x.asset)||label(x.symbol)||label(x.ticker)||label(x.assetName)||label(x.name)||label(x.label);
+ if(named)return named;
+ const id=x.assetId??x.asset_id;
+ return id!=null?('Asset #'+id):'Asset';
+}
+const pct=v=>v==null||isNaN(v)?'':((v>0?'+':'')+Number(v).toFixed(1)+'%');
+const price=v=>v==null||isNaN(v)?'':Number(v).toLocaleString('en-US',{maximumFractionDigits:Number(v)<1?6:2});
 function card(x){
- const asset=x.asset||x.symbol||x.ticker||'—';
- const dir=(x.direction||x.side||x.smart||x.fade||'').toString().toLowerCase();
- const score=x.score??x.strength??x.confidence??'';
- const note=x.note||x.summary||(x.traders?x.traders+' traders':'')||(x.crowd?'crowd: '+x.crowd:'');
- return `<div class="card"><div><span class="asset">${asset}</span> <span class="${dir.includes('short')?'short':'long'}">${dir.toUpperCase()}</span><div class="note">${note}</div></div><div class="score">${score}</div></div>`;
+ const asset=assetName(x);
+ const dir=(label(x.direction)||label(x.side)||label(x.fadeDirection)||label(x.smart)||label(x.fade)).toLowerCase();
+ const score=x.score??x.strength??x.confidence??(x.gap!=null?'gap '+Number(x.gap).toFixed(2):x.delta!=null?'Δ '+(x.delta>0?'+':'')+x.delta:'');
+ const parts=[];
+ if(x.smart||x.crowd)parts.push('smart '+label(x.smart)+' · crowd '+label(x.crowd));
+ if(x.fadeDirection)parts.push('crowd '+label(x.direction)+' → fade '+label(x.fadeDirection));
+ const traders=x.traderCount??x.traders;
+ if(traders!=null)parts.push(traders+' traders');
+ if(x.currentPrice!=null)parts.push('price '+price(x.currentPrice));
+ if(x.openReturnPercent!=null)parts.push('open return '+pct(x.openReturnPercent));
+ if(x.movementPercent!=null)parts.push('7d move '+pct(x.movementPercent));
+ const note=label(x.note)||label(x.summary)||parts.filter(Boolean).join(' · ');
+ return `<div class="card"><div><span class="asset">${esc(asset)}</span> <span class="${dir.includes('short')?'short':'long'}">${esc(dir.toUpperCase())}</span><div class="note">${esc(note)}</div></div><div class="score">${esc(score)}</div></div>`;
+}
+function eventCard(x){
+ const trader=label(x.trader)||label(x.author)||(x.traderId!=null?'Trader #'+x.traderId:'Trader');
+ const verb={open:'opened',increase:'added to',decrease:'reduced',close:'closed'}[label(x.type).toLowerCase()]||label(x.action)||label(x.type);
+ const dir=label(x.direction).toLowerCase();
+ const when=x.timeOfEvent||x.time||x.created_at||'';
+ const whenText=when&&!isNaN(Date.parse(when))?new Date(when).toLocaleString():label(when);
+ const px=x.price!=null?price(x.price)+(x.quoteSymbol?' '+label(x.quoteSymbol):''):'';
+ return `<div class="card"><div><b>${esc(trader)}</b> ${esc(verb)} <span class="${dir.includes('short')?'short':'long'}">${esc(dir.toUpperCase())}</span> <span class="asset">${esc(assetName(x))}</span><div class="note">${esc([px,whenText].filter(Boolean).join(' · '))}</div></div></div>`;
 }
 async function load(path,el,fmt=card){
  try{const r=await fetch(path);const j=await r.json();
@@ -55,7 +88,7 @@ let trending=[];
 async function refresh(){
  trending=await load('/api/trending','trending');
  load('/api/smart-money','smart');load('/api/crowd-fade','fade');load('/api/early','early');
- load('/api/events','events',x=>`<div class="card"><div><b>${x.trader||x.author||'Trader'}</b> ${x.action||x.type||''} <span class="asset">${x.asset||x.symbol||''}</span><div class="note">${x.time||x.created_at||''}</div></div></div>`);
+ load('/api/events','events',eventCard);
  $('updated').textContent='Updated '+new Date().toLocaleTimeString();
  checkAlerts();
 }
@@ -65,7 +98,7 @@ window.delRule=i=>{const r=rules();r.splice(i,1);localStorage.setItem('sr-rules'
 $('addAlert').onclick=async()=>{const a=$('alertAsset').value.trim().toUpperCase();if(!a)return;
  const r=rules();r.push({asset:a,dir:$('alertDir').value});localStorage.setItem('sr-rules',JSON.stringify(r));renderRules();
  if('Notification'in window)await Notification.requestPermission();checkAlerts();};
-function checkAlerts(){for(const r of rules()){const hit=trending.find(x=>(x.asset||x.symbol||'').toUpperCase()===r.asset&&(r.dir==='any'||(x.direction||'').toLowerCase().includes(r.dir)));
+function checkAlerts(){for(const r of rules()){const hit=trending.find(x=>assetName(x).toUpperCase()===r.asset&&(r.dir==='any'||label(x.direction).toLowerCase().includes(r.dir)));
  if(hit&&'Notification'in window&&Notification.permission==='granted')new Notification('Signal Radar: '+r.asset,{body:'Trending now on Centaur'});}}
 $('refresh').onclick=refresh;renderRules();refresh();setInterval(refresh,60000);
 </script></body></html>
