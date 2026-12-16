@@ -36,7 +36,7 @@ footer{padding:0 20px 24px;color:#9ca3af;font-size:13px}
 <footer>Data: Centaur API (Position Intelligence + trade events). Not financial advice — DYOR. Demo badge means sample data until a Centaur API key is configured on the server.</footer>
 <script>
 const $=id=>document.getElementById(id);
-const rows=a=>Array.isArray(a)?a:(a?.data||a?.items||a?.results||[]);
+const rows=a=>{if(Array.isArray(a))return a;const d=a?.data??a?.items??a?.results??a?.signals??a?.events??[];return Array.isArray(d)?d:(d?.items||d?.results||d?.signals||d?.events||[]);};
 function card(x){
  const asset=x.asset||x.symbol||x.ticker||'—';
  const dir=(x.direction||x.side||x.smart||x.fade||'').toString().toLowerCase();
@@ -47,7 +47,7 @@ function card(x){
 async function load(path,el,fmt=card){
  try{const r=await fetch(path);const j=await r.json();
   if(j.demo)$('mode').textContent='DEMO DATA';else{$('mode').textContent='LIVE CENTAUR DATA';$('mode').classList.add('live');}
-  const list=rows(j);$(el).innerHTML=list.length?list.slice(0,8).map(fmt).join(''):'<p class="note">No rows returned.</p>';
+  const list=rows(j);const err=j?.error?.message||j?.error;$(el).innerHTML=list.length?list.slice(0,8).map(fmt).join(''):'<p class="note">'+(err?('Centaur API: '+err+' — check the API key is enabled in Centaur Settings.'):'No rows returned.')+'</p>';if(err){$('mode').textContent='KEY NEEDS ATTENTION';$('mode').classList.remove('live');}
   return list;
  }catch(e){$(el).innerHTML='<p class="note">Could not load.</p>';return[];}
 }
