@@ -44,3 +44,12 @@ Zero-dependency Node.js server + vanilla JS dashboard. One file each, deployable
 ## Disclaimer
 
 Not financial advice. DYOR.
+
+## Deploy on Vercel (free, no card)
+
+1. Import this repo at https://vercel.com/new (sign in with GitHub).
+2. Framework preset: **Other**. No build command needed.
+3. Add Environment Variable `CENTAUR_API_KEY` = your Centaur key (Production).
+4. Deploy, then check `/healthz` shows `{"ok":true,"live":true}` and the badge reads **LIVE CENTAUR DATA**.
+
+Static dashboard lives in `public/`; `api/*.js` are serverless proxies holding the key server-side.
