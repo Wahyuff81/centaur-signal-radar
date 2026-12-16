@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signal Radar — Centaur trader signals in plain language</title>
+<link rel="icon" href="logo.svg">
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#0b1020;color:#e5e7eb}
+header{display:flex;gap:14px;align-items:center;padding:20px;flex-wrap:wrap}
+header img{width:56px;height:56px} h1{margin:0;font-size:28px} .sub{color:#9ca3af}
+.badge{background:#f59e0b;color:#111;padding:3px 10px;border-radius:99px;font-weight:700;font-size:12px}
+.live{background:#22c55e}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;padding:0 20px 30px}
+section{background:#141b33;border:1px solid #26315c;border-radius:16px;padding:16px}
+h2{margin:0 0 4px;font-size:18px}.hint{color:#9ca3af;font-size:13px;margin:0 0 12px}
+.card{background:#0f1730;border-radius:12px;padding:12px;margin:8px 0;display:flex;justify-content:space-between;gap:10px}
+.asset{font-weight:800;font-size:18px}.long{color:#4ade80}.short{color:#f87171}
+.score{font-weight:800;color:#fbbf24}.note{color:#9ca3af;font-size:13px}
+button,select,input{background:#1e2a4d;color:#fff;border:1px solid #33477e;border-radius:10px;padding:9px 12px}
+button{cursor:pointer;background:#0d9488;border:0;font-weight:700}
+footer{padding:0 20px 24px;color:#9ca3af;font-size:13px}
+</style></head><body>
+<header><img src="logo.svg" alt="Signal Radar logo">
+<div><h1>Signal Radar</h1><div class="sub">Centaur trader positioning, in plain language — built for shift workers who check markets after work. By @wahyuffeth</div></div>
+<span id="mode" class="badge">CHECKING…</span>
+<button id="refresh">Refresh now</button><span class="sub" id="updated"></span></header>
+<main>
+<section><h2>🔥 Trending positioning</h2><p class="hint">Where tracked traders are leaning hardest right now.</p><div id="trending"></div></section>
+<section><h2>🧠 Smart money vs crowd</h2><p class="hint">When top traders disagree with the crowd, pay attention.</p><div id="smart"></div></section>
+<section><h2>↩️ Crowd fade</h2><p class="hint">Crowded trades that history says to fade.</p><div id="fade"></div></section>
+<section><h2>🌱 Early opportunities</h2><p class="hint">Few specialists in, before it is crowded.</p><div id="early"></div></section>
+<section><h2>⚡ Latest trade events</h2><p class="hint">Fresh opens from tracked traders.</p><div id="events"></div></section>
+<section><h2>🔔 My alerts</h2><p class="hint">Get a browser ping when your asset shows up trending. Rules stay on this device.</p>
+<input id="alertAsset" placeholder="Asset e.g. BTC" size="10">
+<select id="alertDir"><option>any</option><option>long</option><option>short</option></select>
+<button id="addAlert">Add alert</button><div id="alerts"></div></section>
+</main>
+<footer>Data: Centaur API (Position Intelligence + trade events). Not financial advice — DYOR. Demo badge means sample data until a Centaur API key is configured on the server.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const rows=a=>Array.isArray(a)?a:(a?.data||a?.items||a?.results||[]);
+function card(x){
+ const asset=x.asset||x.symbol||x.ticker||'—';
+ const dir=(x.direction||x.side||x.smart||x.fade||'').toString().toLowerCase();
+ const score=x.score??x.strength??x.confidence??'';
+ const note=x.note||x.summary||(x.traders?x.traders+' traders':'')||(x.crowd?'crowd: '+x.crowd:'');
+ return `<div class="card"><div><span class="asset">${asset}</span> <span class="${dir.includes('short')?'short':'long'}">${dir.toUpperCase()}</span><div class="note">${note}</div></div><div class="score">${score}</div></div>`;
+}
+async function load(path,el,fmt=card){
+ try{const r=await fetch(path);const j=await r.json();
+  if(j.demo)$('mode').textContent='DEMO DATA';else{$('mode').textContent='LIVE CENTAUR DATA';$('mode').classList.add('live');}
+  const list=rows(j);$(el).innerHTML=list.length?list.slice(0,8).map(fmt).join(''):'<p class="note">No rows returned.</p>';
+  return list;
+ }catch(e){$(el).innerHTML='<p class="note">Could not load.</p>';return[];}
+}
+let trending=[];
+async function refresh(){
+ trending=await load('/api/trending','trending');
+ load('/api/smart-money','smart');load('/api/crowd-fade','fade');load('/api/early','early');
+ load('/api/events','events',x=>`<div class="card"><div><b>${x.trader||x.author||'Trader'}</b> ${x.action||x.type||''} <span class="asset">${x.asset||x.symbol||''}</span><div class="note">${x.time||x.created_at||''}</div></div></div>`);
+ $('updated').textContent='Updated '+new Date().toLocaleTimeString();
+ checkAlerts();
+}
+function rules(){try{return JSON.parse(localStorage.getItem('sr-rules')||'[]')}catch{return[]}}
+function renderRules(){$('alerts').innerHTML=rules().map((r,i)=>`<div class="card"><span>${r.asset} · ${r.dir}</span><button onclick="delRule(${i})">✕</button></div>`).join('')||'<p class="note">No alerts yet.</p>';}
+window.delRule=i=>{const r=rules();r.splice(i,1);localStorage.setItem('sr-rules',JSON.stringify(r));renderRules();};
+$('addAlert').onclick=async()=>{const a=$('alertAsset').value.trim().toUpperCase();if(!a)return;
+ const r=rules();r.push({asset:a,dir:$('alertDir').value});localStorage.setItem('sr-rules',JSON.stringify(r));renderRules();
+ if('Notification'in window)await Notification.requestPermission();checkAlerts();};
+function checkAlerts(){for(const r of rules()){const hit=trending.find(x=>(x.asset||x.symbol||'').toUpperCase()===r.asset&&(r.dir==='any'||(x.direction||'').toLowerCase().includes(r.dir)));
+ if(hit&&'Notification'in window&&Notification.permission==='granted')new Notification('Signal Radar: '+r.asset,{body:'Trending now on Centaur'});}}
+$('refresh').onclick=refresh;renderRules();refresh();setInterval(refresh,60000);
+</script></body></html>
