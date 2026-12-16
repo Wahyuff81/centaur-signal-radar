@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: centaur-signal-radar
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: CENTAUR_API_KEY
+        sync: false
